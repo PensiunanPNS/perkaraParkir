@@ -1,0 +1,417 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Smart Parking System</title>
+<meta name="description" content="Smart Parking System - Real-time parking management."/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config={theme:{extend:{fontFamily:{sans:["Inter","sans-serif"]},colors:{surface:"#F3F4F6",card:"#FFFFFF","av-bg":"#F0FDF4","av-border":"#86EFAC","av-text":"#166534","oc-bg":"#FEF2F2","oc-border":"#FCA5A5","oc-text":"#991B1B",primary:"#1F2937",secondary:"#6B7280"}}}};
+</script>
+<style>
+body{font-family:"Inter",sans-serif}
+.spot-card{transition:transform .15s ease,box-shadow .15s ease}
+.spot-card:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.08)}
+.btn-primary{transition:background-color .15s ease,transform .1s ease,box-shadow .15s ease}
+.btn-primary:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 4px 12px rgba(31,41,55,.3)}
+.btn-primary:active:not(:disabled){transform:translateY(0)}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.fade-in{animation:fadeIn .3s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+.modal-enter{animation:modalIn .2s ease}
+@keyframes modalIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
+.icon-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:6px;transition:all .15s ease;color:#9CA3AF}
+.icon-btn:hover{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.1);color:#374151}
+.icon-btn.danger:hover{color:#EF4444;background:#FEF2F2}
+</style>
+</head>
+<body class="bg-surface min-h-screen font-sans text-primary">
+
+<!-- Modal: Add / Edit Spot -->
+<div id="spot-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center">
+  <div onclick="closeModal()" class="absolute inset-0 bg-gray-900/40 backdrop-blur-sm"></div>
+  <div class="modal-enter relative bg-white rounded-2xl shadow-2xl w-full max-w-sm mx-4 p-6">
+    <div class="flex items-center justify-between mb-5">
+      <h3 id="modal-title" class="text-base font-semibold text-primary">Add Parking Spot</h3>
+      <button onclick="closeModal()" class="icon-btn"><svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></button>
+    </div>
+    <div class="space-y-4">
+      <div>
+        <label class="block text-xs font-medium text-secondary uppercase tracking-wider mb-1.5">Spot ID</label>
+        <input id="modal-spotid" type="text" maxlength="10" placeholder="e.g. A1, C3" class="w-full px-3 py-2.5 rounded-lg border border-gray-200 bg-surface text-sm font-medium text-primary placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all"/>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-secondary uppercase tracking-wider mb-1.5">Status</label>
+        <select id="modal-status" class="w-full px-3 py-2.5 rounded-lg border border-gray-200 bg-surface text-sm font-medium text-primary focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all">
+          <option value="AVAILABLE">Available</option>
+          <option value="OCCUPIED">Occupied</option>
+        </select>
+      </div>
+      <p id="modal-error" class="hidden text-xs text-red-500 font-medium"></p>
+      <div class="flex gap-2 pt-1">
+        <button onclick="closeModal()" class="flex-1 py-2.5 rounded-lg border border-gray-200 text-sm font-semibold text-secondary hover:bg-surface transition-colors">Cancel</button>
+        <button id="modal-save" onclick="saveSpot()" class="btn-primary flex-1 py-2.5 rounded-lg bg-primary text-white text-sm font-semibold disabled:opacity-40">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Header -->
+<header class="bg-card border-b border-gray-200 shadow-sm">
+  <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+      </div>
+      <div>
+        <h1 class="text-base font-semibold text-primary tracking-tight">Smart Parking System</h1>
+        <p class="text-xs text-secondary">Real-time spot monitoring and entry management</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="dot bg-green-400" id="conn-dot"></span>
+      <span class="text-xs text-secondary" id="last-updated">Connecting...</span>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-6xl mx-auto px-6 py-8">
+  <!-- Stats -->
+  <div class="grid grid-cols-3 gap-4 mb-8">
+    <div class="bg-card rounded-xl border border-gray-200 shadow-sm px-5 py-4">
+      <p class="text-xs font-medium text-secondary uppercase tracking-wider mb-1">Total Spots</p>
+      <p class="text-2xl font-semibold text-primary" id="stat-total">-</p>
+    </div>
+    <div class="bg-card rounded-xl border border-av-border shadow-sm px-5 py-4">
+      <p class="text-xs font-medium text-av-text uppercase tracking-wider mb-1">Available</p>
+      <p class="text-2xl font-semibold text-av-text" id="stat-available">-</p>
+    </div>
+    <div class="bg-card rounded-xl border border-oc-border shadow-sm px-5 py-4">
+      <p class="text-xs font-medium text-oc-text uppercase tracking-wider mb-1">Occupied</p>
+      <p class="text-2xl font-semibold text-oc-text" id="stat-occupied">-</p>
+    </div>
+  </div>
+
+  <!-- Two columns -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+    <!-- Left: Spots -->
+    <div>
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-sm font-semibold text-primary uppercase tracking-wider">Parking Spots</h2>
+        <div class="flex items-center gap-2">
+          <button onclick="loadSpots()" class="text-xs text-secondary hover:text-primary transition-colors flex items-center gap-1">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            Refresh
+          </button>
+          <button onclick="openAddSpot()" class="flex items-center gap-1.5 bg-primary text-white text-xs font-semibold px-3 py-1.5 rounded-lg hover:bg-gray-800 transition-colors">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+            Add Spot
+          </button>
+        </div>
+      </div>
+      <div id="spots-grid" class="grid grid-cols-2 gap-3">
+        <div class="col-span-2 text-center py-8 text-secondary text-sm">Loading spots...</div>
+      </div>
+    </div>
+
+    <!-- Right: Entry + Tickets -->
+    <div>
+      <h2 class="text-sm font-semibold text-primary uppercase tracking-wider mb-4">Vehicle Entry</h2>
+      <div class="bg-card rounded-xl border border-gray-200 shadow-sm p-6 mb-4">
+        <div class="mb-4">
+          <label for="input-plate" class="block text-xs font-medium text-secondary uppercase tracking-wider mb-2">License Plate</label>
+          <input type="text" id="input-plate" placeholder="e.g. B 1234 ABC" maxlength="20" class="w-full px-4 py-3 rounded-lg border border-gray-200 bg-surface text-primary text-sm font-medium placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all"/>
+        </div>
+        <button id="btn-print-ticket" onclick="processEntry()" class="btn-primary w-full bg-primary text-white text-sm font-semibold py-3 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed">Print Ticket</button>
+        <p class="text-xs text-secondary text-center mt-3" id="form-status"></p>
+      </div>
+
+      <!-- Ticket Output -->
+      <div id="ticket-output" class="hidden mb-4">
+        <div class="bg-card rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+          <div class="bg-primary px-6 py-4">
+            <p class="text-xs text-gray-400 uppercase tracking-widest font-medium">Parking Ticket</p>
+            <p class="text-white text-lg font-bold mt-1" id="ticket-id">-</p>
+          </div>
+          <div class="px-6 py-5 grid grid-cols-2 gap-4">
+            <div><p class="text-xs text-secondary uppercase tracking-wider mb-1">License Plate</p><p class="text-sm font-semibold" id="ticket-plate">-</p></div>
+            <div><p class="text-xs text-secondary uppercase tracking-wider mb-1">Spot Assigned</p><p class="text-sm font-semibold" id="ticket-spot">-</p></div>
+            <div class="col-span-2"><p class="text-xs text-secondary uppercase tracking-wider mb-1">Entry Time</p><p class="text-sm font-semibold" id="ticket-time">-</p></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Error Output -->
+      <div id="error-output" class="hidden bg-oc-bg border border-oc-border rounded-xl px-5 py-4 mb-4">
+        <p class="text-sm font-semibold text-oc-text" id="error-message"></p>
+      </div>
+
+      <!-- Recent Tickets -->
+      <div>
+        <h3 class="text-sm font-semibold text-primary uppercase tracking-wider mb-3">Recent Entries</h3>
+        <div id="recent-tickets" class="space-y-2">
+          <p class="text-xs text-secondary">No entries yet.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="border-t border-gray-200 mt-12 py-6">
+  <div class="max-w-6xl mx-auto px-6">
+    <p class="text-xs text-secondary text-center">Smart Parking System — Microservices Architecture — UTS Project</p>
+  </div>
+</footer>
+
+<script>
+const GATEWAY = "http://localhost:3000";
+let editingSpotId = null;
+
+// ── Spots ────────────────────────────────────────────────────────────────────
+
+async function loadSpots() {
+  try {
+    const res = await fetch(`${GATEWAY}/api/spots`);
+    if (!res.ok) throw new Error();
+    const spots = await res.json();
+    renderSpots(spots);
+    updateStats(spots);
+    setConn(true);
+  } catch {
+    setConn(false);
+    document.getElementById("spots-grid").innerHTML = '<div class="col-span-2 text-center py-8 text-secondary text-sm">Unable to load spots. Retrying...</div>';
+  }
+}
+
+function renderSpots(spots) {
+  const grid = document.getElementById("spots-grid");
+  if (!spots.length) {
+    grid.innerHTML = '<div class="col-span-2 text-center py-8 text-secondary text-sm">No spots configured. Add one to get started.</div>';
+    return;
+  }
+  grid.innerHTML = spots.map(s => {
+    const av = s.status === "AVAILABLE";
+    const bg = av ? "bg-av-bg border-av-border" : "bg-oc-bg border-oc-border";
+    const tx = av ? "text-av-text" : "text-oc-text";
+    const dt = av ? "bg-green-400" : "bg-red-400";
+    const lb = av ? "Available" : "Occupied";
+    const sid = s.spotId.replace(/'/g,"&#39;");
+    return `<div class="spot-card bg-card ${bg} border rounded-xl p-4 shadow-sm fade-in">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xl font-bold ${tx}">${s.spotId}</span>
+        <span class="dot ${dt}"></span>
+      </div>
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-medium ${tx} uppercase tracking-wider">${lb}</span>
+        <div class="flex gap-1">
+          <button class="icon-btn" title="Edit" onclick="openEditSpot('${sid}','${s.status}')">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+          </button>
+          <button class="icon-btn danger" title="Delete" onclick="deleteSpot('${sid}')">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+function updateStats(spots) {
+  const av = spots.filter(s => s.status === "AVAILABLE").length;
+  document.getElementById("stat-total").textContent = spots.length;
+  document.getElementById("stat-available").textContent = av;
+  document.getElementById("stat-occupied").textContent = spots.length - av;
+}
+
+function setConn(ok) {
+  document.getElementById("conn-dot").className = `dot ${ok ? "bg-green-400" : "bg-red-400"}`;
+  document.getElementById("last-updated").textContent = ok ? `Updated ${new Date().toLocaleTimeString()}` : "Connection error";
+}
+
+// ── Spot Modal ───────────────────────────────────────────────────────────────
+
+function openAddSpot() {
+  editingSpotId = null;
+  document.getElementById("modal-title").textContent = "Add Parking Spot";
+  document.getElementById("modal-spotid").value = "";
+  document.getElementById("modal-spotid").disabled = false;
+  document.getElementById("modal-status").value = "AVAILABLE";
+  setModalError("");
+  document.getElementById("spot-modal").classList.remove("hidden");
+  setTimeout(() => document.getElementById("modal-spotid").focus(), 50);
+}
+
+function openEditSpot(spotId, status) {
+  editingSpotId = spotId;
+  document.getElementById("modal-title").textContent = "Edit Parking Spot";
+  document.getElementById("modal-spotid").value = spotId;
+  document.getElementById("modal-spotid").disabled = false;
+  document.getElementById("modal-status").value = status;
+  setModalError("");
+  document.getElementById("spot-modal").classList.remove("hidden");
+}
+
+function closeModal() {
+  document.getElementById("spot-modal").classList.add("hidden");
+  editingSpotId = null;
+}
+
+function setModalError(msg) {
+  const el = document.getElementById("modal-error");
+  el.textContent = msg;
+  el.classList.toggle("hidden", !msg);
+}
+
+async function saveSpot() {
+  const spotId = document.getElementById("modal-spotid").value.trim().toUpperCase();
+  const status = document.getElementById("modal-status").value;
+  if (!spotId) { setModalError("Spot ID is required."); return; }
+
+  const btn = document.getElementById("modal-save");
+  btn.disabled = true; btn.textContent = "Saving...";
+
+  try {
+    let res;
+    if (editingSpotId === null) {
+      res = await fetch(`${GATEWAY}/api/spots`, {
+        method: "POST", headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({ spotId, status })
+      });
+    } else {
+      res = await fetch(`${GATEWAY}/api/spots/${editingSpotId}`, {
+        method: "PUT", headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({ spotId, status })
+      });
+    }
+    const data = await res.json();
+    if (!res.ok) { setModalError(data.error || "Failed to save."); }
+    else { closeModal(); await loadSpots(); }
+  } catch { setModalError("Connection error. Please try again."); }
+  finally { btn.disabled = false; btn.textContent = "Save"; }
+}
+
+async function deleteSpot(spotId) {
+  if (!confirm(`Delete spot ${spotId}? This action cannot be undone.`)) return;
+  try {
+    const res = await fetch(`${GATEWAY}/api/spots/${spotId}`, { method: "DELETE" });
+    if (res.ok) { await loadSpots(); }
+    else { const d = await res.json(); alert(d.error || "Failed to delete spot."); }
+  } catch { alert("Connection error."); }
+}
+
+// ── Entry Form ───────────────────────────────────────────────────────────────
+
+async function processEntry() {
+  const plateInput = document.getElementById("input-plate");
+  const plate = plateInput.value.trim();
+  clearOutputs();
+  if (!plate) { showFormStatus("Please enter a license plate number.", true); return; }
+
+  const btn = document.getElementById("btn-print-ticket");
+  btn.disabled = true; btn.textContent = "Processing...";
+  showFormStatus("Assigning spot...", false);
+
+  try {
+    const res = await fetch(`${GATEWAY}/api/tickets/entry`, {
+      method: "POST", headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({ licensePlate: plate })
+    });
+    const data = await res.json();
+    if (!res.ok) { showError(data.error || "An error occurred."); showFormStatus("", false); }
+    else {
+      showTicket(data.ticket);
+      showFormStatus("Ticket issued successfully.", false);
+      plateInput.value = "";
+      await loadSpots(); await loadRecentTickets();
+    }
+  } catch { showError("Unable to connect to the server. Please try again."); showFormStatus("", false); }
+  finally { btn.disabled = false; btn.textContent = "Print Ticket"; }
+}
+
+function showTicket(t) {
+  document.getElementById("ticket-id").textContent = t.ticketId;
+  document.getElementById("ticket-plate").textContent = t.licensePlate;
+  document.getElementById("ticket-spot").textContent = t.spotId;
+  document.getElementById("ticket-time").textContent = new Date(t.entryTime).toLocaleString();
+  document.getElementById("ticket-output").classList.remove("hidden");
+  document.getElementById("error-output").classList.add("hidden");
+}
+function showError(msg) {
+  document.getElementById("error-message").textContent = msg;
+  document.getElementById("error-output").classList.remove("hidden");
+  document.getElementById("ticket-output").classList.add("hidden");
+}
+function showFormStatus(msg, isErr) {
+  const el = document.getElementById("form-status");
+  el.textContent = msg;
+  el.className = `text-xs text-center mt-3 ${isErr ? "text-oc-text" : "text-secondary"}`;
+}
+function clearOutputs() {
+  document.getElementById("ticket-output").classList.add("hidden");
+  document.getElementById("error-output").classList.add("hidden");
+  document.getElementById("form-status").textContent = "";
+}
+
+// ── Recent Tickets ───────────────────────────────────────────────────────────
+
+async function loadRecentTickets() {
+  try {
+    const res = await fetch(`${GATEWAY}/api/tickets`);
+    if (!res.ok) return;
+    renderRecentTickets((await res.json()).slice(0, 8));
+  } catch {}
+}
+
+function renderRecentTickets(tickets) {
+  const el = document.getElementById("recent-tickets");
+  if (!tickets.length) { el.innerHTML = '<p class="text-xs text-secondary">No entries yet.</p>'; return; }
+  el.innerHTML = tickets.map(t => {
+    const isActive = !t.status || t.status === "ACTIVE";
+    const badge = isActive
+      ? `<span class="text-xs font-medium text-av-text bg-av-bg border border-av-border rounded-md px-2 py-0.5">Active</span>`
+      : `<span class="text-xs font-medium text-gray-400 bg-gray-100 border border-gray-200 rounded-md px-2 py-0.5">Exited</span>`;
+    const exitBtn = isActive
+      ? `<button data-tid="${t._id}" onclick="exitVehicle(this)" class="text-xs font-medium text-secondary border border-gray-200 rounded-md px-2 py-1 hover:border-oc-border hover:text-oc-text hover:bg-oc-bg transition-all">Exit</button>`
+      : "";
+    return `<div class="bg-card rounded-lg border border-gray-200 px-4 py-3 fade-in">
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <p class="text-sm font-semibold text-primary truncate">${t.licensePlate}</p>
+          <p class="text-xs text-secondary">${new Date(t.entryTime).toLocaleString()}</p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          ${badge}
+          <span class="text-xs font-semibold text-primary bg-surface border border-gray-200 rounded-md px-2 py-1">${t.spotId}</span>
+          ${exitBtn}
+        </div>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+async function exitVehicle(btn) {
+  const tid = btn.dataset.tid;
+  btn.disabled = true; btn.textContent = "Processing...";
+  try {
+    const res = await fetch(`${GATEWAY}/api/tickets/${tid}/exit`, {
+      method: "PUT", headers: {"Content-Type":"application/json"}
+    });
+    const data = await res.json();
+    if (res.ok) { await loadSpots(); await loadRecentTickets(); }
+    else { alert(data.error || "Failed to process exit."); btn.disabled = false; btn.textContent = "Exit"; }
+  } catch { alert("Connection error."); btn.disabled = false; btn.textContent = "Exit"; }
+}
+
+// ── Enter key shortcut ───────────────────────────────────────────────────────
+document.getElementById("input-plate").addEventListener("keydown", e => { if (e.key === "Enter") processEntry(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+
+// ── Init ─────────────────────────────────────────────────────────────────────
+loadSpots(); loadRecentTickets();
+setInterval(() => { loadSpots(); loadRecentTickets(); }, 5000);
+</script>
+</body>
+</html>

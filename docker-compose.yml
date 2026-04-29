@@ -1,0 +1,75 @@
+version: "3.8"
+
+networks:
+  parking-net:
+    driver: bridge
+
+services:
+  mongo:
+    image: mongo:7
+    container_name: parking-mongo
+    restart: unless-stopped
+    networks:
+      - parking-net
+    volumes:
+      - mongo-data:/data/db
+
+  spot-service:
+    build: ./spot-service
+    container_name: parking-spot-service
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      - MONGO_URI=mongodb://mongo:27017/parkingdb
+      - PORT=3001
+    depends_on:
+      - mongo
+    networks:
+      - parking-net
+
+  ticketing-service:
+    build: ./ticketing-service
+    container_name: parking-ticketing-service
+    restart: unless-stopped
+    ports:
+      - "3002:3002"
+    environment:
+      - MONGO_URI=mongodb://mongo:27017/parkingdb
+      - PORT=3002
+      - GATEWAY_URL=http://api-gateway:3000
+    depends_on:
+      - mongo
+      - spot-service
+    networks:
+      - parking-net
+
+  api-gateway:
+    build: ./api-gateway
+    container_name: parking-api-gateway
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - SPOT_SERVICE_URL=http://spot-service:3001
+      - TICKETING_SERVICE_URL=http://ticketing-service:3002
+      - PORT=3000
+    depends_on:
+      - spot-service
+      - ticketing-service
+    networks:
+      - parking-net
+
+  frontend:
+    build: ./frontend
+    container_name: parking-frontend
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      - api-gateway
+    networks:
+      - parking-net
+
+volumes:
+  mongo-data:
